@@ -1,5 +1,6 @@
 # Weekly checklist page
 
-Page code only. It holds no list, no records and no keys: the page reads its data in the browser, from a private place, with a key its owner pastes in and that stays on their device.
+Page code only. It holds no list, no records and no keys: the page reads and saves its data in the browser, in a private place, with a key its owner pastes in. The key stays in that browser and is sent only to GitHub. "Forget key" removes it.
 
-- `gate.html`, `gate.js`: a one-off test that the browser can read the private data this way.
+- `index.html`: the page and its styles
+- `app.js`: the list, the edits and the calls to GitHub
