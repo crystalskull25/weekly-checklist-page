@@ -47,12 +47,19 @@ function view(){
 }
 
 function order(a,b){const da=a.due||"9999",dbb=b.due||"9999";return da<dbb?-1:da>dbb?1:a.title.localeCompare(b.title);}
+// search: every word must be somewhere in the item (title, details, note, area, status), whatever the case or accents
+let query="";
+const plain=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+function found(x){const hay=plain([x.title,x.info,x.note,x.area,x.status,(dueText(x)||{}).t].join(" "));return plain(query).split(/\s+/).every(w=>hay.includes(w));}
+$("search").addEventListener("input",ev=>{query=ev.target.value.trim();UI.open=null;render();});
+$("search").addEventListener("keydown",ev=>{if(ev.key==="Escape"){ev.target.value=query="";render();}else if(ev.key==="Enter")ev.target.blur();});
 function render(){
   const all=view(),box=$("list");box.textContent="";
   const inWeek=x=>x.due&&days(x.due)<=7;
-  const shown=UI.filter==="week"?all.filter(inWeek):all;
+  const shown=query?all.filter(found):UI.filter==="week"?all.filter(inWeek):all; // a search looks through everything
   const open=all.filter(x=>!x.done&&x.src!=="event");
   $("count").textContent=open.length+" open"+(open.filter(x=>x.due&&days(x.due)<0).length?" · "+open.filter(x=>x.due&&days(x.due)<0).length+" overdue":"");
+  if(query)$("count").textContent=shown.length+" found";
   const areas=[...((LIST&&LIST.areas)||[])];
   for(const x of shown) if(!areas.includes(x.area)) areas.push(x.area);
   let any=false;
@@ -62,13 +69,13 @@ function render(){
     const ul=h("ul",{});todo.forEach(x=>ul.append(row(x)));
     const sec=h("section",{"aria-label":a},h("h2",{},h("span",{},a),h("span",{},todo.length?String(todo.length):"")),ul);
     if(done.length){
-      const openF=UI.folds.has(a);
+      const openF=!!query||UI.folds.has(a);
       if(openF) done.forEach(x=>ul.append(row(x)));
-      sec.append(h("button",{type:"button",class:"fold","aria-expanded":String(openF),onclick:()=>{openF?UI.folds.delete(a):UI.folds.add(a);ls.set("wc3-folds",[...UI.folds]);render();}},(openF?"Hide ":"Show ")+done.length+" done"));
+      if(!query)sec.append(h("button",{type:"button",class:"fold","aria-expanded":String(openF),onclick:()=>{openF?UI.folds.delete(a):UI.folds.add(a);ls.set("wc3-folds",[...UI.folds]);render();}},(openF?"Hide ":"Show ")+done.length+" done"));
     }
     box.append(sec);
   }
-  if(!any) box.append(h("p",{class:"empty"},gotList?(UI.filter==="week"?"Nothing due in the next 7 days.":"Nothing on the list. Add a to-do above."):"Your list appears here once it loads."));
+  if(!any) box.append(h("p",{class:"empty"},gotList?(query?"Nothing matches \""+query+"\".":UI.filter==="week"?"Nothing due in the next 7 days.":"Nothing on the list. Add a to-do above."):"Your list appears here once it loads."));
   meta();
 }
 

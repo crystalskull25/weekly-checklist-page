@@ -30,7 +30,7 @@ h1{font-size:20px;margin:0;font-weight:650}
 .meta.warn{color:var(--warn)}
 form.add{display:flex;flex-wrap:wrap;gap:6px}
 input,select,textarea,button{font:inherit;color:inherit}
-input[type=text],textarea,select,input[type=date]{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}
+input[type=text],input[type=search],textarea,select,input[type=date]{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}
 form.add input[type=text]{flex:1 1 220px}
 form.add select{flex:1 1 140px}
 form.add input[type=date]{flex:0 1 150px}
@@ -90,6 +90,7 @@ li.done .t{color:var(--muted);text-decoration:line-through}
     <input type="date" id="addDue" aria-label="Due date (optional)">
     <button type="submit" class="primary">Add</button>
   </form>
+  <input type="search" id="search" placeholder="Search the list" aria-label="Search the list" autocomplete="off" enterkeyhint="search">
   <div class="bar" role="group" aria-label="Show">
     <button type="button" id="fAll" aria-pressed="true">Everything</button>
     <button type="button" id="fWeek" aria-pressed="false">Due in 7 days</button>
