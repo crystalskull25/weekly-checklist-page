@@ -1,8 +1,9 @@
 "use strict";
-/* Weekly checklist: page code only. The list and the edits live in a private repo's data branch; the key that opens it is
-   pasted in by its owner, kept in this browser's storage and sent only to api.github.com.
-   list.json and ledger.json are written by the repo's own Action; edits.json is written only here. */
-const API="https://api.github.com/repos/crystalskull25/00-brain",BRANCH="checklist-data",KEY="wcl-key",OPS="wcl-ops";
+/* Weekly checklist: page code only. The list and the edits live in a small private repo that holds nothing else; the key that opens
+   it is pasted in by its owner, kept in this browser's storage and sent only to api.github.com.
+   list.json and ledger.json are written there by the owner's sync; edits.json is written only here. */
+const OWNER="https://api.github.com/repos/crystalskull25/",API=OWNER+"checklist-mailbox",BRANCH="main",KEY="wcl-mailbox-key",OPS="wcl-ops";
+try{localStorage.removeItem("wcl-key");}catch(e){} // the first version's key opened more than this page needs: wipe it from the device
 const $=id=>document.getElementById(id);
 const h=(tag,attrs,...kids)=>{const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs||{})){if(v==null||v===false)continue;if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else if(k==="text")e.textContent=v;else e.setAttribute(k,v===true?"":v);}for(const c of kids.flat())if(c!=null&&c!==false)e.append(c.nodeType?c:document.createTextNode(String(c)));return e;};
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v);}catch(e){return d;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}};
@@ -104,13 +105,26 @@ function showKey(on){$("keyForm").hidden=!on;$("add").hidden=on;$("forget").hidd
 $("keyForm").addEventListener("submit",ev=>{
   ev.preventDefault();const k=$("key").value.trim();if(!k)return;
   try{localStorage.setItem(KEY,k);}catch(e){failed="This browser won't keep the key (private window?).";meta();return;}
-  $("key").value="";failed="";showKey(false);meta();load(true);
+  $("key").value="";failed="";showKey(false);meta();load(true).then(checkKey);
 });
 $("forget").addEventListener("click",()=>{
   if(ops.length&&!confirm("Some edits have not reached GitHub yet and will be lost. Forget the key anyway?"))return;
   try{localStorage.removeItem(KEY);localStorage.removeItem(OPS);}catch(e){}
   ops=[];LIST=null;LEDGER={seen:{}};EDITS={};remote={};gotList=false;tip="";failed="";showKey(true);render();
 });
+
+// a key just pasted in: show that it opens the mailbox and nothing more
+async function checkKey(){
+  if(failed||!getKey())return;
+  const hd={Authorization:"Bearer "+getKey(),Accept:"application/vnd.github+json"},bad=[];
+  try{
+    for(const r of["00-brain","01-brain-tools"])if((await fetch(OWNER+r,{cache:"no-store",headers:hd})).ok)bad.push("open "+r);
+    // the job that wakes the sync: writing it back unchanged must be refused, since that job holds a secret
+    const w="/contents/.github/workflows/wake.yml",f=await gh(w);
+    if((await fetch(API+w,{method:"PUT",headers:hd,body:JSON.stringify({message:"Key check",sha:f.sha,content:f.content.replace(/\s/g,"")})})).ok)bad.push("change the sync job");
+  }catch(e){$("keyCheck").textContent="Key check didn't finish: reload, then forget the key and paste it again.";return;}
+  $("keyCheck").textContent=bad.length?"! This key can do too much: it can "+bad.join(" and ")+". Tell Claude.":"✓ Key check passed: it opens only this list and can't change the sync job.";
+}
 
 // ---- GitHub ----
 class Refused extends Error{constructor(status){super("GitHub "+status);this.status=status;}}
@@ -169,7 +183,6 @@ async function flush(){
       catch(e){if((e.status===409||e.status===422)&&++n<8){await pause(300*n+Math.random()*400);continue;}throw e;} // someone wrote first: read again
       ops=ops.slice(batch.length);ls.set(OPS,ops);remote=edits;overlay();n=0;
       watchUntil=Date.now()+5*6e4;
-      await gh("/dispatches",{method:"POST",body:{event_type:"checklist-edit"}}).catch(()=>{}); // if this is lost, the next push or the daily run records it
     }
     failed="";
   }catch(e){failed=(e.status===401||e.status===403||e.status===404?"Not saved. ":"Not saved yet. ")+why(e);}
