@@ -32,14 +32,16 @@ form.add{display:flex;flex-wrap:wrap;gap:6px}
 input,select,textarea,button{font:inherit;color:inherit}
 input[type=text],input[type=search],textarea,select,input[type=date]{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}
 form.add input[type=text]{flex:1 1 220px}
-form.add select{flex:1 1 140px}
-form.add input[type=date]{flex:0 1 150px}
+form.add select{flex:1 1 100%}
+.date{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);white-space:nowrap}
+.date input{width:140px;color:var(--fg)}
+#list{display:grid;gap:14px}
 button{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer}
 button.primary{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:600}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--muted)}
 .bar button{padding:4px 10px;border-radius:999px;font-size:13px}
-.bar button[aria-pressed=true]{background:var(--chip);border-color:var(--accent);color:var(--fg)}
+.bar button[aria-pressed=true]{font-weight:650;border-width:2px;background:var(--chip);border-color:var(--accent);color:var(--fg)}
 section{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
 section h2{font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:0;padding:10px 12px 6px;display:flex;justify-content:space-between}
 ul{list-style:none;margin:0;padding:0}
@@ -87,19 +89,22 @@ li.done .t{color:var(--muted);text-decoration:line-through}
   <form class="add" id="add" autocomplete="off">
     <input type="text" id="addTitle" placeholder="Add a to-do" aria-label="New to-do" maxlength="300" enterkeyhint="done">
     <select id="addArea" aria-label="Area"></select>
-    <input type="date" id="addDue" aria-label="Due date (optional)">
+    <label class="date">Start <input type="date" id="addStart" aria-label="Start date (optional)"></label>
+    <label class="date">Due <input type="date" id="addDue" aria-label="Due date (optional)"></label>
     <button type="submit" class="primary">Add</button>
   </form>
   <input type="search" id="search" placeholder="Search the list" aria-label="Search the list" autocomplete="off" enterkeyhint="search">
   <div class="bar" role="group" aria-label="Show">
-    <button type="button" id="fAll" aria-pressed="true">Everything</button>
+    <button type="button" id="fNow" aria-pressed="true">Now</button>
+    <button type="button" id="fLater" aria-pressed="false">Starts later</button>
     <button type="button" id="fWeek" aria-pressed="false">Due in 7 days</button>
+    <button type="button" id="fAll" aria-pressed="false">Everything</button>
     <span id="count"></span>
   </div>
   <div id="list"><p class="empty">Your list appears here once it loads.</p></div>
   <p class="foot" id="keyCheck" role="status"></p>
   <p class="foot">Ticks, notes, dates and new to-dos save here at once and reach your to-do list in about a minute. <button type="button" id="forget" hidden>Forget key on this device</button></p>
 </div>
-<script src="app.js"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

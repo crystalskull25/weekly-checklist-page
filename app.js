@@ -10,7 +10,7 @@ const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.par
 const DOW=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 
 let LIST=null,LEDGER={seen:{}},EDITS={},gotList=false,saving=0,failed="";
-const UI={filter:ls.get("wc3-filter","all"),open:null,folds:new Set(ls.get("wc3-folds",[]))};
+const UI={filter:ls.get("wc4-filter","now"),open:null,folds:new Set(ls.get("wc3-folds",[]))};
 
 function todayISO(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
 function days(iso){const a=new Date(todayISO()+"T12:00:00"),b=new Date(iso+"T12:00:00");return Math.round((b-a)/864e5);}
@@ -33,7 +33,7 @@ function view(){
   const out=[];
   for(const it of (LIST&&LIST.items)||[]){
     const e=pending(it.id),x=Object.assign({},it);
-    if(e){if("done"in e)x.done=!!e.done;if("due"in e&&e.due!=null){x.due=e.due;x.dueText="";}}
+    if(e){if("done"in e)x.done=!!e.done;if("due"in e&&e.due!=null){x.due=e.due;x.dueText="";}if("start"in e&&e.start!=null)x.actFrom=e.start;}
     const any=EDITS[it.id];if(any&&any.note)x.note=any.note;
     if(it.src==="keydate"&&any&&any.due&&any.due!==it.due&&!e)x.asked=any.due; // Claude moves key dates in a session
     out.push(x);
@@ -41,12 +41,16 @@ function view(){
   const titles=new Set(out.map(x=>x.title));
   for(const[id,e]of Object.entries(EDITS)){
     if(!e.new||!pending(id)||titles.has(e.title))continue;
-    out.push({id,src:"new",area:e.area||"New",title:e.title,due:e.due||"",dueText:"",done:!!e.done,note:e.note||"",fresh:true});
+    out.push({id,src:"new",area:e.area||"New",title:e.title,due:e.due||"",dueText:"",actFrom:e.start||"",done:!!e.done,note:e.note||"",fresh:true});
   }
   return out;
 }
 
 function order(a,b){const da=a.due||"9999",dbb=b.due||"9999";return da<dbb?-1:da>dbb?1:a.title.localeCompare(b.title);}
+// the start date (Act from in the records): before it, an item waits under Starts later and stays out of Now
+const waits=x=>!x.done&&!!x.actFrom&&x.actFrom>todayISO();
+const dayMon=iso=>(+iso.slice(8))+" "+MON[+iso.slice(5,7)-1]+(iso.slice(0,4)!==String(new Date().getFullYear())?" "+iso.slice(0,4):"");
+const byStart=(a,b)=>a.actFrom<b.actFrom?-1:a.actFrom>b.actFrom?1:order(a,b);
 // search: every word must be somewhere in the item (title, details, note, area, status), whatever the case or accents
 let query="";
 const plain=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
@@ -56,10 +60,21 @@ $("search").addEventListener("keydown",ev=>{if(ev.key==="Escape"){ev.target.valu
 function render(){
   const all=view(),box=$("list");box.textContent="";
   const inWeek=x=>x.due&&days(x.due)<=7;
-  const shown=query?all.filter(found):UI.filter==="week"?all.filter(inWeek):all; // a search looks through everything
+  const shown=query?all.filter(found):UI.filter==="now"?all.filter(x=>!waits(x)):UI.filter==="later"?all.filter(waits):UI.filter==="week"?all.filter(inWeek):all; // a search looks through everything
   const open=all.filter(x=>!x.done&&x.src!=="event");
-  $("count").textContent=open.length+" open"+(open.filter(x=>x.due&&days(x.due)<0).length?" · "+open.filter(x=>x.due&&days(x.due)<0).length+" overdue":"");
+  const later=open.filter(waits).length;
+  $("count").textContent=(open.length-later)+" to do now · "+later+" start later"+(open.filter(x=>x.due&&days(x.due)<0).length?" · "+open.filter(x=>x.due&&days(x.due)<0).length+" overdue":"");
   if(query)$("count").textContent=shown.length+" found";
+  if(!query&&UI.filter==="later"){ // by the month they start, soonest first
+    const months=[...new Set(shown.map(x=>x.actFrom.slice(0,7)))].sort();
+    for(const m of months){
+      const items=shown.filter(x=>x.actFrom.startsWith(m)).sort(byStart),name="Starts in "+MON[+m.slice(5)-1]+" "+m.slice(0,4),ul=h("ul",{});
+      items.forEach(x=>ul.append(row(x)));
+      box.append(h("section",{"aria-label":name},h("h2",{},h("span",{},name),h("span",{},String(items.length))),ul));
+    }
+    if(!months.length)box.append(h("p",{class:"empty"},gotList?"Nothing is waiting for a start date.":"Your list appears here once it loads."));
+    meta();return;
+  }
   const areas=[...((LIST&&LIST.areas)||[])];
   for(const x of shown) if(!areas.includes(x.area)) areas.push(x.area);
   let any=false;
@@ -75,7 +90,7 @@ function render(){
     }
     box.append(sec);
   }
-  if(!any) box.append(h("p",{class:"empty"},gotList?(query?"Nothing matches \""+query+"\".":UI.filter==="week"?"Nothing due in the next 7 days.":"Nothing on the list. Add a to-do above."):"Your list appears here once it loads."));
+  if(!any) box.append(h("p",{class:"empty"},gotList?(query?"Nothing matches \""+query+"\".":UI.filter==="now"?"Nothing to do now. Look under Starts later.":UI.filter==="week"?"Nothing due in the next 7 days.":"Nothing on the list. Add a to-do above."):"Your list appears here once it loads."));
   meta();
 }
 
@@ -84,13 +99,13 @@ function row(x){
   const li=h("li",{class:x.done?"done":""});
   li.append(ro?h("span",{class:"dot","aria-hidden":"true"},"•"):h("input",{type:"checkbox",class:"tick",checked:x.done,"aria-label":(x.done?"Untick ":"Tick ")+x.title,onchange:ev=>save(x,{done:ev.target.checked})}));
   const top=h("div",{class:"top"},h("span",{class:"t"},x.title),x.time?h("span",{class:"due"},x.time):null,d?h("span",{class:"due "+d.c},d.t):null,
-    x.status?h("span",{class:"chip"},x.status):null,x.fresh?h("span",{class:"chip"},"New"):null,x.asked?h("span",{class:"chip"},"Move to "+(+x.asked.slice(8))+" "+MON[+x.asked.slice(5,7)-1]+" asked"):null,x.actFrom?h("span",{class:"chip"},"From "+x.actFrom.slice(8)+" "+MON[+x.actFrom.slice(5,7)-1]):null);
+    x.status?h("span",{class:"chip"},x.status):null,x.fresh?h("span",{class:"chip"},"New"):null,x.asked?h("span",{class:"chip"},"Move to "+(+x.asked.slice(8))+" "+MON[+x.asked.slice(5,7)-1]+" asked"):null,waits(x)?h("span",{class:"chip"},"Starts "+dayMon(x.actFrom)):null);
   const main=h("div",{class:"main"},top);
   if(x.info) main.append(h("div",{class:"info"},x.info));
   if(x.note) main.append(h("div",{class:"mynote"},h("b",{},"Your note: "),x.note));
   const acts=h("div",{class:"acts"});
   if(x.link&&/^https:\/\//.test(x.link.url)) acts.append(h("a",{href:x.link.url,target:"_blank",rel:"noopener"},(x.link.label||"Open")+" ↗"));
-  if(!ro) acts.append(h("button",{type:"button","aria-expanded":String(UI.open===x.id),onclick:()=>{UI.open=UI.open===x.id?null:x.id;render();const t=document.getElementById("note-"+x.id);if(t)t.focus();}},UI.open===x.id?"Close":(x.note?"Edit note or date":"Add note or date")));
+  if(!ro) acts.append(h("button",{type:"button","aria-expanded":String(UI.open===x.id),onclick:()=>{UI.open=UI.open===x.id?null:x.id;render();const t=document.getElementById("note-"+x.id);if(t)t.focus();}},UI.open===x.id?"Close":(x.note?"Edit note or dates":"Add note or dates")));
   if(acts.childNodes.length) main.append(acts);
   if(UI.open===x.id) main.append(editor(x));
   li.append(main);return li;
@@ -98,13 +113,15 @@ function row(x){
 function editor(x){
   const ta=h("textarea",{id:"note-"+x.id,"aria-label":"Note for "+x.title,maxlength:"1000",placeholder:"A note for Claude or yourself"});ta.value=x.note||"";
   const dt=h("input",{type:"date",id:"due-"+x.id,"aria-label":"Due date"});dt.value=x.due||"";
-  const f=h("form",{class:"edit",onsubmit:ev=>{ev.preventDefault();const p={},n=ta.value.trim();if(n!==(x.note||""))p.note=n;if(dt.value!==(x.due||""))p.due=dt.value;if(looksSecret(n))return;UI.open=null;if(Object.keys(p).length)save(x,p);else render();}},ta,
-    h("div",{class:"row"},h("label",{for:"due-"+x.id,class:"info"},x.src==="keydate"?"Move to":"Due"),dt,h("button",{type:"submit",class:"primary"},"Save"),h("button",{type:"button",onclick:()=>{UI.open=null;render();}},"Cancel")));
+  const st=x.src==="keydate"?null:h("input",{type:"date",id:"start-"+x.id,"aria-label":"Start date"});if(st)st.value=x.actFrom||"";
+  const f=h("form",{class:"edit",onsubmit:ev=>{ev.preventDefault();const p={},n=ta.value.trim();if(n!==(x.note||""))p.note=n;if(dt.value!==(x.due||""))p.due=dt.value;if(st&&st.value!==(x.actFrom||""))p.start=st.value;if(datesWrong(st&&st.value,dt.value))return;if(looksSecret(n))return;UI.open=null;if(Object.keys(p).length)save(x,p);else render();}},ta,
+    h("div",{class:"row"},st?h("span",{class:"date"},h("label",{for:"start-"+x.id},"Start"),st):null,h("span",{class:"date"},h("label",{for:"due-"+x.id},x.src==="keydate"?"Move to":"Due"),dt),h("button",{type:"submit",class:"primary"},"Save"),h("button",{type:"button",onclick:()=>{UI.open=null;render();}},"Cancel")));
   return f;
 }
 
-function setFilter(f){UI.filter=f;ls.set("wc3-filter",f);$("fAll").setAttribute("aria-pressed",String(f==="all"));$("fWeek").setAttribute("aria-pressed",String(f==="week"));render();}
-$("fAll").onclick=()=>setFilter("all");$("fWeek").onclick=()=>setFilter("week");
+const TABS={now:"fNow",later:"fLater",week:"fWeek",all:"fAll"};
+function setFilter(f){if(!TABS[f])f="now";UI.filter=f;ls.set("wc4-filter",f);for(const[k,id]of Object.entries(TABS))$(id).setAttribute("aria-pressed",String(k===f));render();}
+for(const[k,id]of Object.entries(TABS))$(id).onclick=()=>setFilter(k);
 
 // ---- the key ----
 const getKey=()=>{try{return localStorage.getItem(KEY)||"";}catch(e){return"";}};
@@ -198,13 +215,14 @@ async function flush(){
 // the Action holds these too; refusing them here keeps them out of the repo altogether
 const SECRET=/\b\d{13,19}\b|\b\d{4}([ -])\d{4}\1\d{4}\1\d{1,7}\b|\b\d{4}[ -]\d{6}[ -]\d{5}\b|\b[A-CEGHJ-PR-TW-Z]{2} ?(?:\d\d ?){3}[A-D]\b|\b\d\d-\d\d-\d\d\b.{0,20}\b\d{8}\b|\bgh[a-z]_\w{20,}|\bgithub_pat_\w{10,}|\bsk-[\w-]{16,}/i;
 function looksSecret(t){if(!SECRET.test(t))return false;failed="Not saved: that looks like a card, account or ID number, or a key.";meta();return true;}
+function datesWrong(start,due){if(!start||!due||start<=due)return false;failed="Not saved: the start date is after the due date.";meta();return true;}
 function put(id,base,patch){ops.push({id,base,patch,at:new Date().toISOString()});ls.set(OPS,ops);overlay();render();flush();}
 function save(x,patch){failed="";put(x.id,Object.assign({title:x.title,src:x.src,area:x.area},x.src==="new"?{new:true}:{}),patch);}
 $("add").addEventListener("submit",ev=>{
-  ev.preventDefault();const t=$("addTitle").value.trim();if(!t||looksSecret(t))return;
+  ev.preventDefault();const t=$("addTitle").value.trim(),start=$("addStart").value||"";if(!t||looksSecret(t)||datesWrong(start,$("addDue").value))return;
   const id="n-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),area=$("addArea").value;
-  ls.set("wc3-area",area);$("addTitle").value="";const due=$("addDue").value||"";$("addDue").value="";failed="";
-  put(id,{title:t,src:"new",new:true,area},{due,done:false});
+  ls.set("wc3-area",area);$("addTitle").value="";const due=$("addDue").value||"";$("addDue").value="";$("addStart").value="";failed="";
+  put(id,{title:t,src:"new",new:true,area},Object.assign({due,done:false},start?{start}:{}));
 });
 function areas(){ // the to-do areas come with the list; the first three groups that aren't areas are left out
   const s=$("addArea"),was=s.value||ls.get("wc3-area","");s.textContent="";
